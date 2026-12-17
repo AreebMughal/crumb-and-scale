@@ -90,6 +90,8 @@ export const appSettings = sqliteTable('app_settings', {
   preferredVolumeUnit: text('preferred_volume_unit').notNull().default('ml'),
   showNutritionSource: integer('show_nutrition_source', { mode: 'boolean' }).notNull().default(true),
   warnMissingNutrition: integer('warn_missing_nutrition', { mode: 'boolean' }).notNull().default(true),
+  autoCheckUpdates: integer('auto_check_updates', { mode: 'boolean' }).notNull().default(true),
+  lastUpdateCheckAt: text('last_update_check_at'),
   updatedAt: text('updated_at').notNull(),
 });
 

@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   preferredVolumeUnit: 'ml',
   showNutritionSource: true,
   warnMissingNutrition: true,
+  autoCheckUpdates: true,
+  lastUpdateCheckAt: null,
 };
 
 export const SEED_INGREDIENTS: GenericIngredient[] = [

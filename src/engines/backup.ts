@@ -94,6 +94,8 @@ export const BackupSettingsSchema = z.object({
   preferredVolumeUnit: z.enum(['ml', 'L', 'tsp', 'tbsp', 'cups']),
   showNutritionSource: z.boolean(),
   warnMissingNutrition: z.boolean(),
+  autoCheckUpdates: z.boolean().default(true),
+  lastUpdateCheckAt: z.string().nullable().default(null),
 });
 
 export const DatabaseBackupPayloadSchema = z.object({

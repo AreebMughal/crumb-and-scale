@@ -34,18 +34,23 @@ interface RecipesScreenProps {
   onOpenRecipe: (recipeId: string) => void;
   onNewRecipe: () => void;
   onEditRecipe: (recipeId: string) => void;
+  onOpenSettings: () => void;
 }
 
 export const RecipesScreen: React.FC<RecipesScreenProps> = ({
   onOpenRecipe,
   onNewRecipe,
   onEditRecipe,
+  onOpenSettings,
 }) => {
   const {
     recipes,
     categories,
     ingredients,
     settings,
+    latestRelease,
+    updateBannerDismissed,
+    dismissUpdateBanner,
     duplicateRecipe,
     deleteRecipe,
     importRecipe,
@@ -142,17 +147,36 @@ export const RecipesScreen: React.FC<RecipesScreenProps> = ({
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.title}>My Recipes</Text>
           <Text style={styles.subtitle}>
             {recipes.length} recipe{recipes.length === 1 ? '' : 's'} &bull; Offline SQLite
           </Text>
         </View>
-        <Pressable onPress={handleImportPick} style={styles.importBtn}>
-          <Feather name="download" size={14} color={COLORS.ink} />
-          <Text style={styles.importBtnText}>Import .recipe</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable onPress={handleImportPick} style={styles.importBtn}>
+            <Feather name="download" size={14} color={COLORS.ink} />
+            <Text style={styles.importBtnText}>Import .recipe</Text>
+          </Pressable>
+          <Pressable onPress={onOpenSettings} style={styles.settingsBtn} accessibilityLabel="Open Settings">
+            <Feather name="settings" size={18} color={COLORS.ink} />
+            {latestRelease?.hasUpdate ? <View style={styles.updateDot} /> : null}
+          </Pressable>
+        </View>
       </View>
+
+      {latestRelease?.hasUpdate && !updateBannerDismissed ? (
+        <View style={styles.updateBanner}>
+          <Pressable onPress={onOpenSettings} style={{ flex: 1 }}>
+            <Text style={styles.updateBannerText}>
+              Update v{latestRelease.version} available &bull; Tap to download
+            </Text>
+          </Pressable>
+          <Pressable onPress={dismissUpdateBanner} hitSlop={8}>
+            <Feather name="x" size={14} color={COLORS.primary} />
+          </Pressable>
+        </View>
+      ) : null}
 
       {/* Search */}
       <View style={styles.searchWrap}>
@@ -319,6 +343,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 22, fontWeight: '800', color: COLORS.ink },
   subtitle: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   importBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -331,6 +356,37 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   importBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.ink },
+  settingsBtn: {
+    position: 'relative',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    padding: 8,
+  },
+  updateDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.primary,
+  },
+  updateBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    borderRadius: RADII.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  updateBannerText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',

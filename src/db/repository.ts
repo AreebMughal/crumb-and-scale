@@ -99,6 +99,8 @@ interface SettingsRow {
   preferred_volume_unit: string;
   show_nutrition_source: number;
   warn_missing_nutrition: number;
+  auto_check_updates: number;
+  last_update_check_at: string | null;
 }
 
 export async function loadAllDatabaseState(db: SQLiteDatabase): Promise<LoadedDatabaseState> {
@@ -223,6 +225,8 @@ export async function loadAllDatabaseState(db: SQLiteDatabase): Promise<LoadedDa
         preferredVolumeUnit: (sRow.preferred_volume_unit as AppSettings['preferredVolumeUnit']) || 'ml',
         showNutritionSource: sRow.show_nutrition_source === 1,
         warnMissingNutrition: sRow.warn_missing_nutrition === 1,
+        autoCheckUpdates: sRow.auto_check_updates !== 0,
+        lastUpdateCheckAt: sRow.last_update_check_at ?? null,
       }
     : DEFAULT_SETTINGS;
 
@@ -446,7 +450,8 @@ export async function saveAppSettings(db: SQLiteDatabase, settings: AppSettings)
     `UPDATE app_settings
      SET currency = ?, decimal_precision = ?, show_g = ?, show_kg = ?, show_lb = ?, show_oz = ?,
          preferred_weight_unit = ?, preferred_volume_unit = ?,
-         show_nutrition_source = ?, warn_missing_nutrition = ?, updated_at = ?
+         show_nutrition_source = ?, warn_missing_nutrition = ?,
+         auto_check_updates = ?, last_update_check_at = ?, updated_at = ?
      WHERE id = ?;`,
     [
       settings.currency,
@@ -459,6 +464,8 @@ export async function saveAppSettings(db: SQLiteDatabase, settings: AppSettings)
       settings.preferredVolumeUnit,
       settings.showNutritionSource ? 1 : 0,
       settings.warnMissingNutrition ? 1 : 0,
+      settings.autoCheckUpdates ? 1 : 0,
+      settings.lastUpdateCheckAt,
       new Date().toISOString(),
       'singleton',
     ]

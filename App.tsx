@@ -19,9 +19,10 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { useAppStore } from './src/store/useAppStore';
 import { COLORS } from './src/theme/tokens';
 
-type RootTab = 'recipes' | 'ingredients' | 'settings';
+type RootTab = 'recipes' | 'ingredients';
 type RouteState =
   | { name: 'tab' }
+  | { name: 'settings' }
   | { name: 'recipe-detail'; recipeId: string }
   | { name: 'recipe-editor'; recipeId: string | null; returnToId: string | null }
   | { name: 'ingredient-editor'; ingredientId: string | null };
@@ -91,6 +92,8 @@ export default function App() {
               onCancel={() => setRoute({ name: 'tab' })}
               onSaved={() => setRoute({ name: 'tab' })}
             />
+          ) : route.name === 'settings' ? (
+            <SettingsScreen onBack={() => setRoute({ name: 'tab' })} />
           ) : activeTab === 'recipes' ? (
             <RecipesScreen
               onOpenRecipe={(id) => setRoute({ name: 'recipe-detail', recipeId: id })}
@@ -100,8 +103,9 @@ export default function App() {
               onEditRecipe={(id) =>
                 setRoute({ name: 'recipe-editor', recipeId: id, returnToId: null })
               }
+              onOpenSettings={() => setRoute({ name: 'settings' })}
             />
-          ) : activeTab === 'ingredients' ? (
+          ) : (
             <IngredientsScreen
               onAddIngredient={() =>
                 setRoute({ name: 'ingredient-editor', ingredientId: null })
@@ -109,9 +113,8 @@ export default function App() {
               onEditIngredient={(id) =>
                 setRoute({ name: 'ingredient-editor', ingredientId: id })
               }
+              onOpenSettings={() => setRoute({ name: 'settings' })}
             />
-          ) : (
-            <SettingsScreen />
           )}
         </View>
 
@@ -120,7 +123,6 @@ export default function App() {
             {[
               { id: 'recipes' as const, label: 'Recipes', icon: 'book-open' as const },
               { id: 'ingredients' as const, label: 'Ingredients', icon: 'package' as const },
-              { id: 'settings' as const, label: 'Settings', icon: 'settings' as const },
             ].map((tab) => {
               const active = activeTab === tab.id;
               return (

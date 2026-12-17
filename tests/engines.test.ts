@@ -16,6 +16,11 @@ import {
 } from '../src/engines/recipePortability';
 import { scaleRecipe } from '../src/engines/scaling';
 import {
+  compareSemVer,
+  extractLatestReleaseInfo,
+  parseSha256Sums,
+} from '../src/engines/updater';
+import {
   convertQuantity,
   formatEnabledWeightDisplays,
   toGrams,
@@ -168,4 +173,47 @@ test('Portable .recipe Export & Import Preview: matches existing ingredients & s
   assert.equal(preview.duplicateNameExists, true);
   assert.equal(preview.suggestedName, 'Almond Cake (2)');
   assert.ok(preview.ingredientMatches.every((m) => m.action === 'match'));
+});
+
+test('Auto-Update Engine: SemVer comparison, SHA-256 parsing, and GitHub release parsing', () => {
+  assert.equal(compareSemVer('1.0.1', '1.0.0'), 1);
+  assert.equal(compareSemVer('v1.2.0', '1.1.9'), 1);
+  assert.equal(compareSemVer('v1.0.0', '1.0.0'), 0);
+  assert.equal(compareSemVer('1.0.0-beta.1', '1.0.0'), -1);
+
+  const sums = '1cb72855458321a86d4321ca67e61257986b2ab8cdf0d9cd5fe90908a57b5aa1  crumb-and-scale-v1.1.0-universal.apk\n';
+  assert.equal(
+    parseSha256Sums(sums, 'crumb-and-scale-v1.1.0-universal.apk'),
+    '1cb72855458321a86d4321ca67e61257986b2ab8cdf0d9cd5fe90908a57b5aa1'
+  );
+
+  const parsed = extractLatestReleaseInfo(
+    {
+      tag_name: 'v1.1.0',
+      name: 'Crumb & Scale v1.1.0',
+      body: 'Added auto-update support.',
+      html_url: 'https://github.com/AreebMughal/crumb-and-scale-releases/releases/tag/v1.1.0',
+      published_at: '2026-12-18T00:00:00Z',
+      assets: [
+        {
+          name: 'crumb-and-scale-v1.1.0-universal.apk',
+          size: 75000000,
+          browser_download_url:
+            'https://github.com/AreebMughal/crumb-and-scale-releases/releases/download/v1.1.0/crumb-and-scale-v1.1.0-universal.apk',
+        },
+        {
+          name: 'SHA256SUMS.txt',
+          size: 120,
+          browser_download_url:
+            'https://github.com/AreebMughal/crumb-and-scale-releases/releases/download/v1.1.0/SHA256SUMS.txt',
+        },
+      ],
+    },
+    '1.0.0'
+  );
+
+  assert.equal(parsed.hasUpdate, true);
+  assert.equal(parsed.version, '1.1.0');
+  assert.equal(parsed.apkAsset?.name, 'crumb-and-scale-v1.1.0-universal.apk');
+  assert.equal(parsed.checksumAsset?.name, 'SHA256SUMS.txt');
 });

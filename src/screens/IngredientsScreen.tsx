@@ -17,6 +17,7 @@ import { COLORS, RADII, SPACING } from '../theme/tokens';
 interface IngredientsScreenProps {
   onAddIngredient: () => void;
   onEditIngredient: (ingredientId: string) => void;
+  onOpenSettings: () => void;
 }
 
 type FilterMode = 'all' | 'missing_nutrition' | 'has_density';
@@ -24,8 +25,9 @@ type FilterMode = 'all' | 'missing_nutrition' | 'has_density';
 export const IngredientsScreen: React.FC<IngredientsScreenProps> = ({
   onAddIngredient,
   onEditIngredient,
+  onOpenSettings,
 }) => {
-  const { ingredients, settings, deleteIngredient } = useAppStore();
+  const { ingredients, settings, latestRelease, deleteIngredient } = useAppStore();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterMode>('all');
 
@@ -63,16 +65,22 @@ export const IngredientsScreen: React.FC<IngredientsScreenProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.title}>Ingredient DB</Text>
           <Text style={styles.subtitle}>
             {ingredients.length} centralized ingredients &bull; USDA &amp; generic prices
           </Text>
         </View>
-        <Pressable onPress={onAddIngredient} style={styles.addBtn}>
-          <Feather name="plus" size={16} color={COLORS.white} />
-          <Text style={styles.addBtnText}>Add</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable onPress={onAddIngredient} style={styles.addBtn}>
+            <Feather name="plus" size={16} color={COLORS.white} />
+            <Text style={styles.addBtnText}>Add</Text>
+          </Pressable>
+          <Pressable onPress={onOpenSettings} style={styles.settingsBtn} accessibilityLabel="Open Settings">
+            <Feather name="settings" size={18} color={COLORS.ink} />
+            {latestRelease?.hasUpdate ? <View style={styles.updateDot} /> : null}
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.searchWrap}>
@@ -189,6 +197,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 22, fontWeight: '800', color: COLORS.ink },
   subtitle: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -199,6 +208,23 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   addBtnText: { fontSize: 13, fontWeight: '800', color: COLORS.white },
+  settingsBtn: {
+    position: 'relative',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    padding: 8,
+  },
+  updateDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.primary,
+  },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',

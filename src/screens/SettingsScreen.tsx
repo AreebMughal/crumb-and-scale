@@ -1,6 +1,9 @@
+import { Feather } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,30 +12,44 @@ import {
   View,
 } from 'react-native';
 import { BackupExportSheet, BackupImportSheet } from '../components/BackupSheets';
+import { RELEASES_PAGE_URL } from '../engines/updater';
 import { formatEnabledWeightDisplays } from '../engines/units';
+import { getInstalledAppVersion } from '../services/updaterService';
 import { useAppStore } from '../store/useAppStore';
 import { COLORS, RADII, SPACING } from '../theme/tokens';
 import { VolumeUnit, WeightDisplayPrefs, WeightUnit } from '../types/domain';
+
+interface SettingsScreenProps {
+  onBack?: () => void;
+}
 
 const CURRENCIES = ['Rs.', '$', '€', '£'];
 const PRECISIONS = [0, 1, 2, 3];
 const WEIGHT_PREF_UNITS: WeightUnit[] = ['g', 'kg', 'lb', 'oz'];
 const VOLUME_PREF_UNITS: VolumeUnit[] = ['ml', 'L', 'tsp', 'tbsp', 'cups'];
 
-export const SettingsScreen: React.FC = () => {
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack }) => {
   const {
     settings,
     recipes,
     ingredients,
     snapshots,
+    updateStatus,
+    latestRelease,
+    downloadProgress,
+    updateError,
     updateSettings,
     buildCurrentBackupPayload,
     restoreBackup,
     restoreLocalSnapshot,
+    checkForUpdates,
+    installAvailableUpdate,
   } = useAppStore();
 
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+
+  const installedVersion = getInstalledAppVersion();
 
   const previewStrings = formatEnabledWeightDisplays(
     125,
@@ -52,17 +69,195 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Settings</Text>
-        <Text style={styles.subtitle}>
-          Units, precision, nutrition &amp; encrypted offline backups
-        </Text>
+      {/* Top Header with Back Button */}
+      <View style={styles.topBar}>
+        {onBack ? (
+          <Pressable onPress={onBack} style={styles.backBtn}>
+            <Feather name="chevron-left" size={20} color={COLORS.ink} />
+            <Text style={styles.backText}>Back</Text>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        <Text style={styles.topTitle}>Settings</Text>
+        <View style={styles.versionBadge}>
+          <Text style={styles.versionBadgeText}>v{installedVersion}</Text>
+        </View>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* App Updates & Auto-Update */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <View>
+              <Text style={styles.sectionTitle}>App Updates</Text>
+              <Text style={styles.toggleSub}>
+                Installed: v{installedVersion}
+                {settings.lastUpdateCheckAt
+                  ? ` • Checked ${new Date(settings.lastUpdateCheckAt).toLocaleDateString()}`
+                  : ''}
+              </Text>
+            </View>
+            <View style={[styles.pill, { backgroundColor: COLORS.primarySoft }]}>
+              <Text style={[styles.pillText, { color: COLORS.primary }]}>GitHub Releases</Text>
+            </View>
+          </View>
+
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={styles.toggleLabel}>Auto-Check for Updates</Text>
+              <Text style={styles.toggleSub}>
+                Silently checks for new APK releases on launch when online
+              </Text>
+            </View>
+            <Switch
+              value={settings.autoCheckUpdates}
+              onValueChange={(v) => updateSettings({ autoCheckUpdates: v })}
+              trackColor={{ false: COLORS.border, true: COLORS.primary }}
+            />
+          </View>
+
+          <Pressable
+            onPress={() => checkForUpdates(false)}
+            disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
+            style={[
+              styles.secondaryBtn,
+              (updateStatus === 'checking' || updateStatus === 'downloading') && {
+                opacity: 0.65,
+              },
+            ]}
+          >
+            {updateStatus === 'checking' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator size="small" color={COLORS.ink} />
+                <Text style={styles.secondaryBtnText}>Checking GitHub Releases...</Text>
+              </View>
+            ) : (
+              <Text style={styles.secondaryBtnText}>Check for Update</Text>
+            )}
+          </Pressable>
+
+          {updateStatus === 'up_to_date' ? (
+            <View style={[styles.statusBox, { backgroundColor: COLORS.sageSoft }]}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.sage }}>
+                You are on the latest version (v{installedVersion}).
+              </Text>
+            </View>
+          ) : null}
+
+          {updateStatus === 'error' && updateError ? (
+            <View style={[styles.statusBox, { backgroundColor: COLORS.amberSoft }]}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.amber }}>
+                {updateError}
+              </Text>
+            </View>
+          ) : null}
+
+          {latestRelease?.hasUpdate ? (
+            <View style={styles.updateCard}>
+              <View style={styles.rowBetween}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.primary }}>
+                  New Release Available: v{latestRelease.version}
+                </Text>
+                {latestRelease.apkAsset ? (
+                  <Text style={{ fontSize: 11, color: COLORS.muted, fontWeight: '700' }}>
+                    {(latestRelease.apkAsset.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                  </Text>
+                ) : null}
+              </View>
+              {latestRelease.notes ? (
+                <Text style={styles.releaseNotes} numberOfLines={4}>
+                  {latestRelease.notes}
+                </Text>
+              ) : null}
+
+              {updateStatus === 'downloading' ? (
+                <View style={{ gap: 6 }}>
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${Math.round(downloadProgress * 100)}%` },
+                      ]}
+                    />
+                  </View>
+                  <Text style={{ fontSize: 11, color: COLORS.primary, fontWeight: '700' }}>
+                    Downloading &amp; verifying SHA-256... {Math.round(downloadProgress * 100)}%
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.btnRow}>
+                  <Pressable onPress={installAvailableUpdate} style={styles.primaryBtn}>
+                    <Text style={styles.primaryBtnText}>Download &amp; Install APK</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => Linking.openURL(latestRelease.htmlUrl || RELEASES_PAGE_URL)}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>Release Page</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Export / Import Full Database Backup */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.sectionTitle}>Export / Import Database</Text>
+            <View style={[styles.pill, { backgroundColor: COLORS.sageSoft }]}>
+              <Text style={[styles.pillText, { color: COLORS.sage }]}>AES-256-GCM</Text>
+            </View>
+          </View>
+          <Text style={styles.toggleSub}>
+            Exports all recipes, generic ingredients, prices, nutrition, categories, and settings into a password-encrypted .bakescale.enc archive.
+          </Text>
+          <View style={styles.btnRow}>
+            <Pressable onPress={() => setExportOpen(true)} style={styles.primaryBtn}>
+              <Text style={styles.primaryBtnText}>Export Database</Text>
+            </Pressable>
+            <Pressable onPress={() => setImportOpen(true)} style={styles.secondaryBtn}>
+              <Text style={styles.secondaryBtnText}>Import Database</Text>
+            </Pressable>
+          </View>
+
+          {snapshots.length > 0 ? (
+            <View style={{ marginTop: 8, gap: 6 }}>
+              <Text style={styles.label}>Local Recovery Snapshots</Text>
+              {snapshots.map((snap) => (
+                <Pressable
+                  key={snap.id}
+                  onPress={() =>
+                    Alert.alert(
+                      'Restore Snapshot?',
+                      `Revert local database to snapshot from ${new Date(snap.createdAt).toLocaleString()}?`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Restore',
+                          onPress: () => restoreLocalSnapshot(snap.id),
+                        },
+                      ]
+                    )
+                  }
+                  style={styles.snapshotRow}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.ink }}>
+                    {snap.reason}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: COLORS.primary, fontWeight: '700' }}>
+                    {new Date(snap.createdAt).toLocaleDateString()} &bull; Restore
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
         {/* Weight Display Toggles */}
         <View style={styles.card}>
           <View style={styles.rowBetween}>
@@ -204,59 +399,6 @@ export const SettingsScreen: React.FC = () => {
             />
           </View>
         </View>
-
-        {/* Full Database Backup & Restore */}
-        <View style={styles.card}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Full Database Backup</Text>
-            <View style={[styles.pill, { backgroundColor: COLORS.sageSoft }]}>
-              <Text style={[styles.pillText, { color: COLORS.sage }]}>AES-256-GCM</Text>
-            </View>
-          </View>
-          <Text style={styles.toggleSub}>
-            Exports all recipes, generic ingredients, prices, nutrition, categories, and settings into a password-encrypted .bakescale.enc archive.
-          </Text>
-          <View style={styles.btnRow}>
-            <Pressable onPress={() => setExportOpen(true)} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Export Backup</Text>
-            </Pressable>
-            <Pressable onPress={() => setImportOpen(true)} style={styles.secondaryBtn}>
-              <Text style={styles.secondaryBtnText}>Restore Backup</Text>
-            </Pressable>
-          </View>
-
-          {snapshots.length > 0 ? (
-            <View style={{ marginTop: 8, gap: 6 }}>
-              <Text style={styles.label}>Local Recovery Snapshots</Text>
-              {snapshots.map((snap) => (
-                <Pressable
-                  key={snap.id}
-                  onPress={() =>
-                    Alert.alert(
-                      'Restore Snapshot?',
-                      `Revert local database to snapshot from ${new Date(snap.createdAt).toLocaleString()}?`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Restore',
-                          onPress: () => restoreLocalSnapshot(snap.id),
-                        },
-                      ]
-                    )
-                  }
-                  style={styles.snapshotRow}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.ink }}>
-                    {snap.reason}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: COLORS.primary, fontWeight: '700' }}>
-                    {new Date(snap.createdAt).toLocaleDateString()} &bull; Restore
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </View>
       </ScrollView>
 
       <BackupExportSheet
@@ -280,9 +422,28 @@ export const SettingsScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
-  title: { fontSize: 22, fontWeight: '800', color: COLORS.ink },
-  subtitle: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+  },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, minWidth: 64 },
+  backText: { fontSize: 14, fontWeight: '700', color: COLORS.ink },
+  topTitle: { fontSize: 17, fontWeight: '800', color: COLORS.ink },
+  versionBadge: {
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    minWidth: 64,
+    alignItems: 'center',
+  },
+  versionBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.muted },
   scrollContent: { padding: SPACING.lg, gap: SPACING.md, paddingBottom: 32 },
   card: {
     backgroundColor: COLORS.surface,
@@ -296,6 +457,26 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontWeight: '800', color: COLORS.ink },
   pill: { backgroundColor: COLORS.primarySoft, borderRadius: RADII.pill, paddingHorizontal: 8, paddingVertical: 3 },
   pillText: { fontSize: 10, fontWeight: '800', color: COLORS.primary },
+  statusBox: { borderRadius: RADII.md, padding: 10 },
+  updateCard: {
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    borderRadius: RADII.md,
+    padding: SPACING.md,
+    gap: 8,
+  },
+  releaseNotes: { fontSize: 11, color: COLORS.ink, lineHeight: 16 },
+  progressTrack: {
+    height: 8,
+    borderRadius: 99,
+    backgroundColor: COLORS.white,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: COLORS.primary,
+  },
   previewBox: { backgroundColor: COLORS.surfaceAlt, borderRadius: RADII.md, padding: 10 },
   previewHint: { fontSize: 11, color: COLORS.muted },
   previewValue: { fontSize: 13, fontWeight: '800', color: COLORS.ink, marginTop: 2, fontVariant: ['tabular-nums'] },

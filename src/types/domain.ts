@@ -97,6 +97,8 @@ export interface AppSettings {
   preferredVolumeUnit: VolumeUnit;
   showNutritionSource: boolean;
   warnMissingNutrition: boolean;
+  autoCheckUpdates: boolean;
+  lastUpdateCheckAt: string | null;
 }
 
 export interface LocalSnapshot {

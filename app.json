@@ -16,6 +16,9 @@
     },
     "android": {
       "package": "com.crumbandscale.app",
+      "permissions": [
+        "REQUEST_INSTALL_PACKAGES"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#C85A32",
         "foregroundImage": "./assets/android-icon-foreground.png",

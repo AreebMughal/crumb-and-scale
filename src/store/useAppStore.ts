@@ -27,7 +27,20 @@ import {
 } from '../db/repository';
 import { buildBackupPayload, DatabaseBackupPayload } from '../engines/backup';
 import { RecipeImportPreview } from '../engines/recipePortability';
+import { AppReleaseInfo } from '../engines/updater';
+import {
+  downloadVerifyAndInstallUpdate,
+  fetchLatestRelease,
+} from '../services/updaterService';
 import { createId } from '../utils/id';
+
+export type UpdateCheckStatus =
+  | 'idle'
+  | 'checking'
+  | 'up_to_date'
+  | 'available'
+  | 'downloading'
+  | 'error';
 
 interface AppStoreState {
   db: SQLiteDatabase | null;
@@ -65,6 +78,15 @@ interface AppStoreState {
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   createCategory: (name: string) => Promise<Category>;
 
+  updateStatus: UpdateCheckStatus;
+  latestRelease: AppReleaseInfo | null;
+  downloadProgress: number;
+  updateError: string | null;
+  updateBannerDismissed: boolean;
+  dismissUpdateBanner: () => void;
+  checkForUpdates: (silent?: boolean) => Promise<void>;
+  installAvailableUpdate: () => Promise<void>;
+
   importRecipe: (
     preview: RecipeImportPreview,
     options: { recipeName: string; categoryId: string; createMissingIngredients: boolean }
@@ -87,6 +109,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   snapshots: [],
 
+  updateStatus: 'idle',
+  latestRelease: null,
+  downloadProgress: 0,
+  updateError: null,
+  updateBannerDismissed: false,
+
   initialize: async (db) => {
     set({ db, isLoading: true, error: null });
     try {
@@ -97,6 +125,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         initialized: true,
         isLoading: false,
       });
+
+      if (data.settings.autoCheckUpdates) {
+        const lastCheck = data.settings.lastUpdateCheckAt
+          ? Date.parse(data.settings.lastUpdateCheckAt)
+          : 0;
+        const twelveHoursMs = 12 * 60 * 60 * 1000;
+        if (!lastCheck || Date.now() - lastCheck > twelveHoursMs) {
+          void get().checkForUpdates(true);
+        }
+      }
     } catch (err) {
       set({
         isLoading: false,
@@ -276,5 +314,51 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const current = get().buildCurrentBackupPayload();
     await restoreDatabaseFromBackup(db, payload, 'replace', current);
     await get().refreshAll();
+  },
+
+  dismissUpdateBanner: () => {
+    set({ updateBannerDismissed: true });
+  },
+
+  checkForUpdates: async (silent = false) => {
+    if (!silent) {
+      set({ updateStatus: 'checking', updateError: null });
+    }
+    try {
+      const release = await fetchLatestRelease();
+      await get().updateSettings({ lastUpdateCheckAt: new Date().toISOString() });
+      set({
+        latestRelease: release,
+        updateStatus: release.hasUpdate ? 'available' : 'up_to_date',
+        updateError: null,
+        updateBannerDismissed: release.hasUpdate ? false : get().updateBannerDismissed,
+      });
+    } catch (err) {
+      if (!silent) {
+        set({
+          updateStatus: 'error',
+          updateError:
+            err instanceof Error ? err.message : 'Unable to check for updates.',
+        });
+      }
+    }
+  },
+
+  installAvailableUpdate: async () => {
+    const { latestRelease } = get();
+    if (!latestRelease) return;
+    set({ updateStatus: 'downloading', downloadProgress: 0, updateError: null });
+    try {
+      await downloadVerifyAndInstallUpdate(latestRelease, (fraction) => {
+        set({ downloadProgress: fraction });
+      });
+      set({ updateStatus: 'available', downloadProgress: 1 });
+    } catch (err) {
+      set({
+        updateStatus: 'error',
+        updateError:
+          err instanceof Error ? err.message : 'Failed to download or install update.',
+      });
+    }
   },
 }));

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS, SEED_INGREDIENTS, SEED_RECIPES } from './seed';
 
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 
 const SCHEMA_SQL_V1 = `
 PRAGMA foreign_keys = ON;
@@ -86,6 +86,8 @@ CREATE TABLE IF NOT EXISTS app_settings (
   preferred_volume_unit TEXT NOT NULL DEFAULT 'ml',
   show_nutrition_source INTEGER NOT NULL DEFAULT 1,
   warn_missing_nutrition INTEGER NOT NULL DEFAULT 1,
+  auto_check_updates INTEGER NOT NULL DEFAULT 1,
+  last_update_check_at TEXT,
   updated_at TEXT NOT NULL
 );
 
@@ -109,6 +111,20 @@ export async function runMigrationsAndSeed(db: SQLiteDatabase): Promise<void> {
 
   if (currentVersion < 1) {
     await db.execAsync(SCHEMA_SQL_V1);
+    await db.execAsync('PRAGMA user_version = 1;');
+  }
+
+  if (currentVersion < 2) {
+    const cols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(app_settings);');
+    const colNames = new Set(cols.map((c) => c.name));
+    if (!colNames.has('auto_check_updates')) {
+      await db.execAsync(
+        'ALTER TABLE app_settings ADD COLUMN auto_check_updates INTEGER NOT NULL DEFAULT 1;'
+      );
+    }
+    if (!colNames.has('last_update_check_at')) {
+      await db.execAsync('ALTER TABLE app_settings ADD COLUMN last_update_check_at TEXT;');
+    }
     await db.execAsync(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
   }
 
@@ -132,8 +148,9 @@ export async function seedInitialDatabase(db: SQLiteDatabase): Promise<void> {
     await db.runAsync(
       `INSERT OR IGNORE INTO app_settings (
         id, currency, decimal_precision, show_g, show_kg, show_lb, show_oz,
-        preferred_weight_unit, preferred_volume_unit, show_nutrition_source, warn_missing_nutrition, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        preferred_weight_unit, preferred_volume_unit, show_nutrition_source, warn_missing_nutrition,
+        auto_check_updates, last_update_check_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         'singleton',
         DEFAULT_SETTINGS.currency,
@@ -146,6 +163,8 @@ export async function seedInitialDatabase(db: SQLiteDatabase): Promise<void> {
         DEFAULT_SETTINGS.preferredVolumeUnit,
         DEFAULT_SETTINGS.showNutritionSource ? 1 : 0,
         DEFAULT_SETTINGS.warnMissingNutrition ? 1 : 0,
+        DEFAULT_SETTINGS.autoCheckUpdates ? 1 : 0,
+        DEFAULT_SETTINGS.lastUpdateCheckAt,
         now,
       ]
     );
